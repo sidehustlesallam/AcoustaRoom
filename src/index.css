@@ -1,0 +1,46 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  font-family: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  background: #09090b;
+  color: #f4f4f5;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  background: #09090b;
+}
+
+button,
+input,
+select {
+  font: inherit;
+}
+
+@media print {
+  body {
+    background: white;
+    color: black;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-sheet {
+    display: block !important;
+    color: black;
+    background: white;
+  }
+
+  .print-sheet * {
+    color: black !important;
+    border-color: #ccc !important;
+    background: white !important;
+    box-shadow: none !important;
+  }
+}
