@@ -11,7 +11,7 @@ import {
   sbirNotches,
   SPEED_OF_SOUND,
 } from './acoustics'
-import { optimizeTreatments } from './optimizer'
+import { optimizeTreatments, swapTreatment } from './optimizer'
 
 describe('room modes', () => {
   it('matches the axial length mode c / 2L', () => {
@@ -82,5 +82,13 @@ describe('optimizer', () => {
     const before = computeAcousticReport(project, []).rt60.bands.find((band) => band.band === 125)?.sabine ?? 0
     const after = computeAcousticReport(project, plan).rt60.bands.find((band) => band.band === 125)?.sabine ?? 0
     expect(after).toBeLessThan(before)
+  })
+
+  it('swaps a broadband panel for a curtain', () => {
+    const project = createDefaultProject()
+    const panel = optimizeTreatments(project).find((item) => item.kind === 'broadband_panel')
+    expect(panel).toBeTruthy()
+    const swapped = swapTreatment(project, panel!, 'generic')
+    expect(swapped.kind).toBe('curtain')
   })
 })

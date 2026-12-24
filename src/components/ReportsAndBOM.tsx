@@ -13,6 +13,7 @@ import {
   YAxis,
 } from 'recharts'
 import { FeatureGate, featureFlags } from '../config/featureFlags'
+import { plainPlacement, plainWhy, severityWords } from '../copy/plain'
 import { BRANDED_PRODUCTS } from '../data/materials'
 import { USE_CASE_PRESETS } from '../data/presets'
 import {
@@ -47,6 +48,7 @@ export function ReportsAndBOM() {
   const comparison = useProjectStore((state) => state.comparison)
   const setComparison = useProjectStore((state) => state.setComparison)
   const catalogMode = useProjectStore((state) => state.catalogMode)
+  const simplified = useProjectStore((state) => state.simplified)
   const setCatalogMode = useProjectStore((state) => state.setCatalogMode)
   const apply = useProjectStore((state) => state.applyRecommendedTreatment)
   const exportJson = useProjectStore((state) => state.exportJson)
@@ -108,9 +110,11 @@ export function ReportsAndBOM() {
   return (
     <section className="space-y-4">
       <header>
-        <h2 className="text-lg font-semibold tracking-tight">Shopping list, why, and reports</h2>
+        <h2 className="text-lg font-semibold tracking-tight">{simplified ? 'What to buy, and why' : 'Shopping list, why, and reports'}</h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Every figure below is recalculated from the current dimensions, materials, openings, furniture and treatment plan.
+          {simplified
+            ? 'This list is worked out from your room size, surfaces, furniture and the treatment plan.'
+            : 'Every figure below is recalculated from the current dimensions, materials, openings, furniture and treatment plan.'}
         </p>
       </header>
 
@@ -139,20 +143,24 @@ export function ReportsAndBOM() {
           <Summary label="Volume" value={formatVolume(shown.geometry.volume, project.units)} />
           <Summary label="Preset" value={preset.name} />
           <Summary
-            label="500 Hz Sabine"
+            label={simplified ? 'How long midrange hangs' : '500 Hz Sabine'}
             value={formatSeconds(shown.rt60.bands.find((band) => band.band === 500)?.sabine ?? NaN)}
           />
           <Summary
-            label="500 Hz Eyring"
+            label={simplified ? 'Another hang-time estimate' : '500 Hz Eyring'}
             value={formatSeconds(shown.rt60.bands.find((band) => band.band === 500)?.eyring ?? NaN)}
           />
-          <Summary label="Schroeder" value={shown.modes.schroederHz ? formatHz(shown.modes.schroederHz) : '—'} />
-          <Summary label="Mode status" value={shown.modes.severity} valueClass={`capitalize ${severityClass(shown.modes.severity)}`} />
+          <Summary label={simplified ? 'Bass turns into general echo above' : 'Schroeder'} value={shown.modes.schroederHz ? formatHz(shown.modes.schroederHz) : '—'} />
+          <Summary label={simplified ? 'Bass balance' : 'Mode status'} value={severityWords(shown.modes.severity, simplified)} valueClass={simplified ? severityClass(shown.modes.severity) : `capitalize ${severityClass(shown.modes.severity)}`} />
         </div>
 
         <div className="rounded-xl border border-zinc-800 p-3">
-          <h3 className="text-sm font-medium">RT60 before and after</h3>
-          <p className="mt-1 text-xs text-zinc-500">Sabine decay with the {preset.name} target. The band is the acceptable window.</p>
+          <h3 className="text-sm font-medium">{simplified ? 'How long sound hangs, before and after' : 'RT60 before and after'}</h3>
+          <p className="mt-1 text-xs text-zinc-500">
+            {simplified
+              ? `Shorter is drier. The grey lines are the comfortable range for ${preset.name}.`
+              : `Sabine decay with the ${preset.name} target. The band is the acceptable window.`}
+          </p>
           <div className="mt-2 h-64 w-full">
             <ResponsiveContainer>
               <LineChart data={rtData}>
@@ -161,9 +169,9 @@ export function ReportsAndBOM() {
                 <YAxis stroke="#a1a1aa" tick={{ fontSize: 11 }} unit="s" />
                 <Tooltip contentStyle={{ background: '#09090b', border: '1px solid #3f3f46' }} />
                 <Legend />
-                <Line type="monotone" dataKey="targetLow" stroke="#3f3f46" dot={false} name="Target low" />
-                <Line type="monotone" dataKey="targetHigh" stroke="#3f3f46" dot={false} name="Target high" />
-                <Line type="monotone" dataKey="target" stroke="#a1a1aa" dot={false} name="Target" />
+                <Line type="monotone" dataKey="targetLow" stroke="#3f3f46" dot={false} name={simplified ? 'Comfortable low' : 'Target low'} />
+                <Line type="monotone" dataKey="targetHigh" stroke="#3f3f46" dot={false} name={simplified ? 'Comfortable high' : 'Target high'} />
+                <Line type="monotone" dataKey="target" stroke="#a1a1aa" dot={false} name={simplified ? 'Aim for' : 'Target'} />
                 <Line type="monotone" dataKey="before" stroke="#f4f4f5" strokeWidth={2} name="Before" />
                 <Line type="monotone" dataKey="after" stroke="#34d399" strokeWidth={2} name="After" />
               </LineChart>
@@ -172,9 +180,11 @@ export function ReportsAndBOM() {
         </div>
 
         <div className="rounded-xl border border-zinc-800 p-3">
-          <h3 className="text-sm font-medium">Room mode spectrum</h3>
+          <h3 className="text-sm font-medium">{simplified ? 'Bass notes this room boosts' : 'Room mode spectrum'}</h3>
           <p className="mt-1 text-xs text-zinc-500">
-            Frequency is on a real axis up to 300 Hz. Height is modal energy: axial 1, tangential 0.5, oblique 0.25. Red points are stacked axial modes within 2 Hz.
+            {simplified
+              ? 'Each dot is a bass note the room can boost. Higher dots are stronger. Red dots are notes that pile up on top of each other.'
+              : 'Frequency is on a real axis up to 300 Hz. Height is modal energy: axial 1, tangential 0.5, oblique 0.25. Red points are stacked axial modes within 2 Hz.'}
           </p>
           <div className="mt-2 h-56 w-full">
             <ResponsiveContainer>
@@ -195,18 +205,22 @@ export function ReportsAndBOM() {
             </ResponsiveContainer>
           </div>
           <p className={`mt-2 text-sm ${severityClass(before.modes.severity)}`}>
-            Bonello: {before.modes.bonello.passed ? 'pass' : 'needs attention'}. {before.modes.bolt.notes}
+            {simplified
+              ? `${before.modes.bonello.passed ? 'Bass notes are reasonably spread out.' : 'Some bass notes sit too close together.'} ${before.modes.bolt.insideBoltArea ? 'The room proportions are in a comfortable range.' : 'The room proportions are likely to make bass uneven.'}`
+              : `Bonello: ${before.modes.bonello.passed ? 'pass' : 'needs attention'}. ${before.modes.bolt.notes}`}
           </p>
           {before.modes.clusters.filter((cluster) => cluster.centerHz <= 200).slice(0, 4).map((cluster) => (
             <p key={cluster.centerHz} className={`text-sm ${severityClass(cluster.severity)}`}>
-              Cluster near {formatHz(cluster.centerHz)} ({cluster.frequencies.length} modes, spread {cluster.spreadHz.toFixed(1)} Hz).
+              {simplified
+                ? `Several bass notes bunch up near ${formatHz(cluster.centerHz)}.`
+                : `Cluster near ${formatHz(cluster.centerHz)} (${cluster.frequencies.length} modes, spread ${cluster.spreadHz.toFixed(1)} Hz).`}
             </p>
           ))}
         </div>
 
         <FeatureGate flag="sbirAndRayTracing">
           <div className="rounded-xl border border-zinc-800 p-3">
-            <h3 className="text-sm font-medium">Early reflections and SBIR</h3>
+            <h3 className="text-sm font-medium">{simplified ? 'Where sound bounces, and where speakers fight the walls' : 'Early reflections and SBIR'}</h3>
             {shown.missingAnchors.length > 0 ? (
               <p className="mt-2 text-sm text-amber-400">Add the {shown.missingAnchors.join(', ')} to calculate reflection points.</p>
             ) : (
@@ -215,8 +229,9 @@ export function ReportsAndBOM() {
                   .filter((item) => item.surface === 'left' || item.surface === 'right' || item.surface === 'ceiling')
                   .map((item) => (
                     <li key={`${item.speaker}-${item.surface}`}>
-                      {item.speaker} speaker, {item.surface}: {formatLength(item.point.x, project.units)} across,{' '}
-                      {formatLength(item.point.y, project.units)} deep, delay {item.delayMs.toFixed(1)} ms.
+                      {simplified
+                        ? `${item.speaker === 'left' ? 'Left' : 'Right'} speaker bounces off the ${item.surface} about ${item.delayMs.toFixed(0)} thousandths of a second later.`
+                        : `${item.speaker} speaker, ${item.surface}: ${formatLength(item.point.x, project.units)} across, ${formatLength(item.point.y, project.units)} deep, delay ${item.delayMs.toFixed(1)} ms.`}
                     </li>
                   ))}
               </ul>
@@ -224,7 +239,9 @@ export function ReportsAndBOM() {
             <ul className="mt-2 space-y-1 text-sm">
               {shown.sbir.slice(0, 6).map((notch) => (
                 <li key={`${notch.speaker}-${notch.boundary}`} className={severityClass(notch.severity)}>
-                  {notch.speaker} to {notch.boundary}: {formatLength(notch.distanceM, project.units)}, cancellation near {formatHz(notch.notchHz)}.
+                  {simplified
+                    ? `${notch.speaker} speaker is ${formatLength(notch.distanceM, project.units)} from the ${notch.boundary}, which can thin the sound near ${formatHz(notch.notchHz)}.`
+                    : `${notch.speaker} to ${notch.boundary}: ${formatLength(notch.distanceM, project.units)}, cancellation near ${formatHz(notch.notchHz)}.`}
                 </li>
               ))}
             </ul>
@@ -233,7 +250,7 @@ export function ReportsAndBOM() {
 
         <div className="rounded-xl border border-zinc-800 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-sm font-medium">Bill of materials</h3>
+            <h3 className="text-sm font-medium">{simplified ? 'What to buy' : 'Bill of materials'}</h3>
             <FeatureGate flag="brandedCatalog">
               <div className="no-print flex gap-2">
                 <button
@@ -271,10 +288,10 @@ export function ReportsAndBOM() {
                 <div className="mt-1 text-sm text-zinc-400">
                   Qty {item.quantity} · {formatLength(item.width, project.units)} × {formatLength(item.height, project.units)}
                 </div>
-                <div className="mt-1 text-sm text-zinc-300">{item.placement}</div>
+                <div className="mt-1 text-sm text-zinc-300">{simplified ? plainPlacement(item.placement) : item.placement}</div>
                 <div className="mt-2 rounded-md border border-zinc-800 p-2">
                   <div className="text-xs uppercase tracking-wide text-zinc-500">Why you need this</div>
-                  <p className="mt-1 text-sm leading-relaxed text-zinc-200">{item.why}</p>
+                  <p className="mt-1 text-sm leading-relaxed text-zinc-200">{simplified ? plainWhy(item, before) : item.why}</p>
                 </div>
               </article>
             ))}
@@ -288,16 +305,16 @@ export function ReportsAndBOM() {
         </div>
 
         <div className="rounded-xl border border-zinc-800 p-3 text-sm text-zinc-300">
-          <h3 className="font-medium text-zinc-100">Sabine / Eyring summary</h3>
+          <h3 className="font-medium text-zinc-100">{simplified ? 'How long sound hangs, band by band' : 'Sabine / Eyring summary'}</h3>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="text-zinc-500">
-                  <th className="py-1">Band</th>
-                  <th>Sabine</th>
-                  <th>Eyring</th>
-                  <th>Target</th>
-                  <th>Status</th>
+                  <th className="py-1">{simplified ? 'Pitch' : 'Band'}</th>
+                  <th>{simplified ? 'Hang time' : 'Sabine'}</th>
+                  <th>{simplified ? 'Other estimate' : 'Eyring'}</th>
+                  <th>{simplified ? 'Aim for' : 'Target'}</th>
+                  <th>{simplified ? 'Result' : 'Status'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -307,7 +324,7 @@ export function ReportsAndBOM() {
                     <td>{formatSeconds(band.sabine)}</td>
                     <td>{formatSeconds(band.eyring)}</td>
                     <td>{band.target.toFixed(2)} s</td>
-                    <td className={severityClass(band.severity)}>{band.severity}</td>
+                    <td className={severityClass(band.severity)}>{severityWords(band.severity, simplified)}</td>
                   </tr>
                 ))}
               </tbody>

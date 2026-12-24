@@ -20,6 +20,8 @@ import { featureFlags } from '../config/featureFlags'
 interface ProjectStore extends ProjectState {
   step: 1 | 2 | 3 | 4
   selectedId: string | null
+  simplified: boolean
+  setSimplified: (simplified: boolean) => void
   setStep: (step: 1 | 2 | 3 | 4) => void
   setSelectedId: (id: string | null) => void
   setUnits: (units: UnitSystem) => void
@@ -64,14 +66,20 @@ function snapshot(state: ProjectState): ProjectState {
   }
 }
 
+const SURFACE_IDS = new Set(['drywall_studs', 'brick_concrete', 'plaster', 'hardwood', 'carpet', 'tile'])
+
 function isProject(value: unknown): value is ProjectState {
   if (!value || typeof value !== 'object') return false
   const project = value as ProjectState
+  const materials = project.materials
+  const walls = ['front', 'back', 'left', 'right', 'floor', 'ceiling'] as const
   return (
     project.version === 1 &&
     typeof project.dimensions?.length === 'number' &&
     typeof project.dimensions?.width === 'number' &&
     typeof project.dimensions?.height === 'number' &&
+    Boolean(materials) &&
+    walls.every((wall) => SURFACE_IDS.has(materials[wall])) &&
     Array.isArray(project.openings) &&
     Array.isArray(project.anchors) &&
     Array.isArray(project.treatments)
@@ -84,8 +92,10 @@ export const useProjectStore = create<ProjectStore>()(
       ...createDefaultProject(),
       step: 1,
       selectedId: null,
+      simplified: false,
       setStep: (step) => set({ step }),
       setSelectedId: (selectedId) => set({ selectedId }),
+      setSimplified: (simplified) => set({ simplified }),
       setUnits: (units) => set({ units }),
       setName: (name) => set({ name }),
       setShape: (shape) => set({ shape }),
@@ -142,7 +152,7 @@ export const useProjectStore = create<ProjectStore>()(
         })
         set({ treatments, comparison: 'after' })
       },
-      resetProject: () => set({ ...createDefaultProject(), step: 1, selectedId: null }),
+      resetProject: () => set({ ...createDefaultProject(), step: 1, selectedId: null, simplified: get().simplified }),
       exportJson: () => JSON.stringify(snapshot(get()), null, 2),
       importJson: (raw) => {
         try {
@@ -157,10 +167,11 @@ export const useProjectStore = create<ProjectStore>()(
     }),
     {
       name: 'acoustaroom-project',
-      version: 2,
+      version: 3,
       partialize: (state) => ({
         ...snapshot(state),
         step: state.step,
+        simplified: state.simplified,
       }),
     },
   ),
