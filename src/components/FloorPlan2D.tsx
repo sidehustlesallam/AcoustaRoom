@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { FeatureGate } from '../config/featureFlags'
 import { MATERIALS, SURFACE_MATERIAL_IDS } from '../data/materials'
 import { clampDimension, computeGeometry } from '../engine/acoustics'
@@ -65,6 +65,7 @@ function defaultAnchor(type: AnchorType, x: number, y: number): Anchor {
 
 export function FloorPlan2D() {
   const project = useProject()
+  const simplified = useProjectStore((state) => state.simplified)
   const units = project.units
   const selectedId = useProjectStore((state) => state.selectedId)
   const setSelectedId = useProjectStore((state) => state.setSelectedId)
@@ -190,39 +191,23 @@ export function FloorPlan2D() {
   return (
     <section className="flex flex-col gap-4">
       <header className="order-1">
-        <h2 className="text-lg font-semibold tracking-tight">Room and layout</h2>
+        <h2 className="text-lg font-semibold tracking-tight">{simplified ? 'Your room' : 'Room and layout'}</h2>
         <p className="mt-1 text-sm text-zinc-400">
-          Front of the room is the top edge. Drag speakers and furniture on the plan.
+          {simplified
+            ? 'Set how big the room is, then drag the speakers, seat and furniture. The front of the room is the top edge.'
+            : 'Front of the room is the top edge. Drag speakers and furniture on the plan.'}
         </p>
       </header>
 
       <div className="order-2 grid grid-cols-3 gap-2">
         {(['length', 'width', 'height'] as const).map((key) => (
-          <label key={key} className="block text-xs text-zinc-400">
-            {key === 'length' ? 'Length' : key === 'width' ? 'Width' : 'Height'} ({units === 'metric' ? 'm' : 'ft'})
-            <input
-              className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-sm text-zinc-100"
-              inputMode="decimal"
-              value={lengthInputValue(project.dimensions[key], units)}
-              onChange={(event) => {
-                const meters = parseLengthInput(event.target.value, units)
-                if (meters) setDimension(key, clampDimension(meters))
-              }}
-            />
-            <input
-              className="mt-2 w-full"
-              type="range"
-              min={units === 'metric' ? 1.5 : 5}
-              max={units === 'metric' ? 12 : 40}
-              step={units === 'metric' ? 0.05 : 0.1}
-              value={Number(lengthInputValue(project.dimensions[key], units))}
-              onChange={(event) => {
-                const meters = parseLengthInput(event.target.value, units)
-                if (meters) setDimension(key, clampDimension(meters))
-              }}
-            />
-            <span className="text-[11px] text-zinc-500">{formatLength(project.dimensions[key], units)}</span>
-          </label>
+          <DimensionField
+            key={key}
+            label={key === 'length' ? 'Length' : key === 'width' ? 'Width' : 'Height'}
+            meters={project.dimensions[key]}
+            units={units}
+            onCommit={(meters) => setDimension(key, clampDimension(meters))}
+          />
         ))}
       </div>
 
@@ -483,6 +468,55 @@ export function FloorPlan2D() {
         Continue to purpose and targets
       </button>
     </section>
+  )
+}
+
+function DimensionField({
+  label,
+  meters,
+  units,
+  onCommit,
+}: {
+  label: string
+  meters: number
+  units: 'metric' | 'imperial'
+  onCommit: (meters: number) => void
+}) {
+  const [text, setText] = useState(lengthInputValue(meters, units))
+  useEffect(() => {
+    setText(lengthInputValue(meters, units))
+  }, [meters, units])
+
+  function commit(raw: string) {
+    const parsed = parseLengthInput(raw, units)
+    if (parsed) onCommit(parsed)
+    else setText(lengthInputValue(meters, units))
+  }
+
+  return (
+    <label className="block text-xs text-zinc-400">
+      {label} ({units === 'metric' ? 'm' : 'ft'})
+      <input
+        className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-sm text-zinc-100"
+        inputMode="decimal"
+        value={text}
+        onChange={(event) => setText(event.target.value)}
+        onBlur={(event) => commit(event.target.value)}
+      />
+      <input
+        className="mt-2 w-full"
+        type="range"
+        min={units === 'metric' ? 1.5 : 5}
+        max={units === 'metric' ? 12 : 40}
+        step={units === 'metric' ? 0.05 : 0.1}
+        value={Number(lengthInputValue(meters, units))}
+        onChange={(event) => {
+          const parsed = parseLengthInput(event.target.value, units)
+          if (parsed) onCommit(parsed)
+        }}
+      />
+      <span className="text-[11px] text-zinc-500">{formatLength(meters, units)}</span>
+    </label>
   )
 }
 
