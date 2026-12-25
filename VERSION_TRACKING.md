@@ -25,6 +25,12 @@ npm install
 npm run dev
 ```
 
+To return to this version after inspecting the old commit:
+
+```bash
+git checkout 366728406ff9f9c2d95dd718d9141655d8ad47c9
+```
+
 After a revert, GitHub Pages republishes `main` automatically.
 
 ## Current version
@@ -32,7 +38,7 @@ After a revert, GitHub Pages republishes `main` automatically.
 - Version: 0.2.0
 - Base before this version: `84900bb`
 - Branch: `cursor/acoustaroom-review-fixes-9e79`
-- Commit: filled in after the implementation commit
+- Commit: `366728406ff9f9c2d95dd718d9141655d8ad47c9`
 
 ## What changed in 0.2.0
 
