@@ -1,5 +1,5 @@
-import { computeAcousticReport, formatHz, formatSeconds } from '../engine/acoustics'
-import type { AcousticReport, ProjectState, Severity, TreatmentItem } from '../types/room'
+import { formatHz, formatSeconds } from '../engine/acoustics'
+import type { AcousticReport, Severity, TreatmentItem } from '../types/room'
 
 export function severityWords(severity: Severity, simplified: boolean): string {
   if (!simplified) return severity
@@ -48,8 +48,31 @@ export function plainPlacement(placement: string): string {
     .replace('Rear wall, to absorb the reflection coming back to the listening seat.', 'On the back wall, to soak up sound coming back to the seat.')
 }
 
-export function untreatedSummary(project: ProjectState): string {
-  const report = computeAcousticReport(project, [])
+export function untreatedSummary(report: AcousticReport): string {
   const mid = report.rt60.bands.find((band) => band.band === 500)?.sabine ?? NaN
   return `In this room, ordinary midrange sound hangs around for ${plainLinger(mid)}.`
+}
+
+export function plainBandLabel(band: number): string {
+  if (band <= 63) return 'Low bass'
+  if (band <= 125) return 'Bass'
+  if (band <= 250) return 'Low mids'
+  if (band <= 500) return 'Mids'
+  if (band <= 1000) return 'Upper mids'
+  if (band <= 2000) return 'Highs'
+  return 'Top highs'
+}
+
+export function bassSummary(report: AcousticReport, simplified: boolean): string {
+  const clusters = report.modes.clusters.filter((cluster) => cluster.centerHz <= 200)
+  if (simplified) {
+    if (clusters.length > 0 || report.modes.severity !== 'optimal') {
+      return 'Bass in this room is uneven. Treatment can calm the boom, but the notes themselves come from the room size.'
+    }
+    return 'Bass notes are reasonably spread out, and the room proportions are in a comfortable range.'
+  }
+  if (clusters.length > 0 || report.modes.severity !== 'optimal') {
+    return `Mode status is ${report.modes.severity}. Bonello: ${report.modes.bonello.passed ? 'pass' : 'needs attention'}. ${report.modes.bolt.notes} Treatment changes decay; modal frequencies stay tied to the dimensions.`
+  }
+  return `Bonello: pass. ${report.modes.bolt.notes}`
 }

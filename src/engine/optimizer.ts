@@ -25,11 +25,9 @@ export interface OptimizeOptions {
   furnitureAsTreatment?: boolean
 }
 
-let treatmentSeq = 0
-
-function nextId(prefix: string): string {
-  treatmentSeq += 1
-  return `${prefix}-${treatmentSeq}`
+function stableTreatmentId(kind: string, wall: string, position: Vec3, extra: string): string {
+  const raw = `${kind}-${wall}-${position.x.toFixed(2)}-${position.y.toFixed(2)}-${position.z.toFixed(2)}-${extra}`
+  return raw.toLowerCase().replace(/[^a-z0-9.-]+/g, '-').replace(/-+/g, '-')
 }
 
 function faceArea(width: number, height: number, alphaKey: keyof typeof MATERIALS): TreatmentItem['absorptionArea'] {
@@ -76,7 +74,7 @@ function makeTreatment(
 ): TreatmentItem {
   return {
     ...partial,
-    id: nextId(partial.kind),
+    id: stableTreatmentId(partial.kind, partial.wall, partial.position, partial.placementExtra ?? partial.catalogId),
     placement: placementText(project, partial.wall, partial.position, partial.placementExtra ?? ''),
     why: '',
   }
@@ -103,7 +101,6 @@ function windowOpenings(project: ProjectState): Opening[] {
  * then rear-wall diffusion or absorption.
  */
 export function optimizeTreatments(project: ProjectState, options: OptimizeOptions = {}): TreatmentItem[] {
-  treatmentSeq = 0
   const catalogMode = options.catalogMode ?? project.catalogMode
   const furnitureOk = options.furnitureAsTreatment ?? true
   const preset = USE_CASE_PRESETS[project.useCase]
@@ -273,7 +270,13 @@ export function optimizeTreatments(project: ProjectState, options: OptimizeOptio
     )
   }
 
-  return explainTreatments(project, items)
+  const seen = new Map<string, number>()
+  const unique = items.map((item) => {
+    const count = seen.get(item.id) ?? 0
+    seen.set(item.id, count + 1)
+    return count === 0 ? item : { ...item, id: `${item.id}-${count + 1}` }
+  })
+  return explainTreatments(project, unique)
 }
 
 function wallPoint(wall: Opening['wall'], along: number, z: number, length: number, width: number): Vec3 {
@@ -307,7 +310,7 @@ export function explainTreatments(project: ProjectState, treatments: TreatmentIt
         ? 'the left and right walls'
         : 'the parallel room surfaces'
 
-    let why = ''
+    let why: string
     if (item.kind === 'bass_trap') {
       const cluster = before.modes.clusters[0]
       const clusterText = cluster

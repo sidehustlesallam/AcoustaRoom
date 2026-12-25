@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { useMemo, useRef, useState, type PointerEvent } from 'react'
 import { FeatureGate } from '../config/featureFlags'
 import { MATERIALS, SURFACE_MATERIAL_IDS } from '../data/materials'
-import { clampDimension, computeGeometry } from '../engine/acoustics'
+import { clampDimension, computeGeometry, MAX_DIM, MIN_DIM } from '../engine/acoustics'
 import { useProject, useProjectStore } from '../store/projectStore'
 import type { Anchor, AnchorType, Opening, RoomShape, SurfaceMaterialId, WallId } from '../types/room'
 import { formatArea, formatLength, formatVolume, lengthInputValue, parseLengthInput } from '../utils/units'
@@ -52,7 +52,7 @@ function defaultAnchor(type: AnchorType, x: number, y: number): Anchor {
   }
   const size = sizes[type]
   return {
-    id: `${type}-${Date.now()}`,
+    id: `${type}-${Math.random().toString(36).slice(2, 10)}`,
     type,
     position: { x, y, z: size.z },
     width: size.width,
@@ -80,9 +80,20 @@ export function FloorPlan2D() {
   const updateAnchor = useProjectStore((state) => state.updateAnchor)
   const removeAnchor = useProjectStore((state) => state.removeAnchor)
   const setStep = useProjectStore((state) => state.setStep)
+  const setNotice = useProjectStore((state) => state.setNotice)
 
   const svgRef = useRef<SVGSVGElement>(null)
   const dragRef = useRef<{ kind: 'anchor' | 'opening'; id: string } | null>(null)
+  const idSeq = useRef(0)
+  function nextLocalId(prefix: string) {
+    const used = new Set([...project.openings, ...project.anchors].map((item) => item.id))
+    let id: string
+    do {
+      idSeq.current += 1
+      id = `${prefix}-${idSeq.current}`
+    } while (used.has(id))
+    return id
+  }
   const [armed, setArmed] = useState<AnchorType | 'door' | 'window' | null>(null)
 
   const geometry = useMemo(() => computeGeometry(project), [project])
@@ -122,7 +133,7 @@ export function FloorPlan2D() {
       const span = wall === 'front' || wall === 'back' ? width : length
       const along = wall === 'front' || wall === 'back' ? x : y
       const opening: Opening = {
-        id: `${armed}-${Date.now()}`,
+        id: nextLocalId(armed),
         type: armed,
         wall,
         offset: Math.min(span - 0.4, Math.max(0.4, along)),
@@ -132,13 +143,14 @@ export function FloorPlan2D() {
       }
       addOpening(opening)
     } else {
-      addAnchor(
-        defaultAnchor(
+      addAnchor({
+        ...defaultAnchor(
           armed,
           Math.min(width - 0.2, Math.max(0.2, x)),
           Math.min(length - 0.2, Math.max(0.2, y)),
         ),
-      )
+        id: nextLocalId(armed),
+      })
     }
     setArmed(null)
   }
@@ -199,6 +211,7 @@ export function FloorPlan2D() {
         </p>
       </header>
 
+      <h3 className="order-2 text-sm font-medium text-zinc-300">{simplified ? 'Size' : 'Room size'}</h3>
       <div className="order-2 grid grid-cols-3 gap-2">
         {(['length', 'width', 'height'] as const).map((key) => (
           <DimensionField
@@ -206,11 +219,20 @@ export function FloorPlan2D() {
             label={key === 'length' ? 'Length' : key === 'width' ? 'Width' : 'Height'}
             meters={project.dimensions[key]}
             units={units}
-            onCommit={(meters) => setDimension(key, clampDimension(meters))}
+            onCommit={(meters) => {
+              const clamped = clampDimension(meters)
+              if (clamped !== meters) {
+                setNotice(
+                  `${key === 'length' ? 'Length' : key === 'width' ? 'Width' : 'Height'} was limited to ${formatLength(MIN_DIM, units)}–${formatLength(MAX_DIM, units)}.`,
+                )
+              }
+              setDimension(key, clamped)
+            }}
           />
         ))}
       </div>
 
+      <h3 className="order-5 text-sm font-medium text-zinc-300">{simplified ? 'Shape' : 'Layout'}</h3>
       <div className="order-5 flex flex-wrap gap-2">
         <button
           type="button"
@@ -251,6 +273,7 @@ export function FloorPlan2D() {
         </div>
       )}
 
+      <h3 className="order-7 text-sm font-medium text-zinc-300">Surfaces</h3>
       <div className="order-7 grid grid-cols-2 gap-2">
         {SURFACES.map((wall) => (
           <label key={wall} className="text-xs capitalize text-zinc-400">
@@ -288,12 +311,18 @@ export function FloorPlan2D() {
           </button>
         ))}
       </div>
-      {armed && <p className="order-6 text-sm text-amber-400">Tap the plan to place {armed.replace('_', ' ')}.</p>}
+      {armed && (
+        <p className="order-6 text-sm text-amber-300">
+          {armed === 'door' || armed === 'window'
+            ? `Tap a wall to place the ${armed}. The nearest wall is used.`
+            : `Tap the plan to place ${armed.replace('_', ' ')}.`}
+        </p>
+      )}
 
       <svg
         ref={svgRef}
         viewBox={`0 0 ${viewW} ${viewH}`}
-        className="order-3 mx-auto h-auto max-h-[58vh] w-full max-w-xl touch-none rounded-xl border border-zinc-800 bg-zinc-950"
+        className={`order-3 mx-auto h-auto max-h-[58vh] w-full max-w-xl touch-none rounded-xl border bg-zinc-950 ${armed === 'door' || armed === 'window' ? 'border-amber-300' : 'border-zinc-800'}`}
         onPointerMove={onPointerMove}
         onPointerUp={() => {
           dragRef.current = null
@@ -320,31 +349,15 @@ export function FloorPlan2D() {
           const half = Math.min(opening.width, span) / 2
           const a = Math.max(0, opening.offset - half)
           const b = Math.min(span, opening.offset + half)
-          let x1 = pad
-          let y1 = pad
-          let x2 = pad
-          let y2 = pad
-          if (opening.wall === 'front') {
-            x1 = pad + a
-            x2 = pad + b
-            y1 = pad
-            y2 = pad
-          } else if (opening.wall === 'back') {
-            x1 = pad + a
-            x2 = pad + b
-            y1 = pad + project.dimensions.length
-            y2 = y1
-          } else if (opening.wall === 'left') {
-            x1 = pad
-            x2 = pad
-            y1 = pad + a
-            y2 = pad + b
-          } else {
-            x1 = pad + width
-            x2 = x1
-            y1 = pad + a
-            y2 = pad + b
-          }
+          const ends =
+            opening.wall === 'front'
+              ? { x1: pad + a, y1: pad, x2: pad + b, y2: pad }
+              : opening.wall === 'back'
+                ? { x1: pad + a, y1: pad + project.dimensions.length, x2: pad + b, y2: pad + project.dimensions.length }
+                : opening.wall === 'left'
+                  ? { x1: pad, y1: pad + a, x2: pad, y2: pad + b }
+                  : { x1: pad + width, y1: pad + a, x2: pad + width, y2: pad + b }
+          const { x1, y1, x2, y2 } = ends
           return (
             <line
               key={opening.id}
@@ -460,13 +473,15 @@ export function FloorPlan2D() {
         </div>
       )}
 
-      <p className="order-8 text-xs text-zinc-500">
+      <p className="order-8 text-sm text-zinc-400">
         Floor {formatArea(geometry.floorArea, units)} · Volume {formatVolume(geometry.volume, units)}
       </p>
 
-      <button type="button" onClick={() => setStep(2)} className="order-8 w-full rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950">
-        Continue to purpose and targets
-      </button>
+      <div className="order-4">
+        <button type="button" onClick={() => setStep(2)} className="w-full rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950">
+          {simplified ? 'Continue to what the room is for' : 'Continue to purpose and targets'}
+        </button>
+      </div>
     </section>
   )
 }
@@ -482,15 +497,14 @@ function DimensionField({
   units: 'metric' | 'imperial'
   onCommit: (meters: number) => void
 }) {
-  const [text, setText] = useState(lengthInputValue(meters, units))
-  useEffect(() => {
-    setText(lengthInputValue(meters, units))
-  }, [meters, units])
+  const formatted = lengthInputValue(meters, units)
+  const [draft, setDraft] = useState<string | null>(null)
+  const text = draft ?? formatted
 
   function commit(raw: string) {
     const parsed = parseLengthInput(raw, units)
+    setDraft(null)
     if (parsed) onCommit(parsed)
-    else setText(lengthInputValue(meters, units))
   }
 
   return (
@@ -500,7 +514,7 @@ function DimensionField({
         className="mt-1 w-full rounded-lg border border-zinc-700 bg-zinc-950 px-2 py-2 text-sm text-zinc-100"
         inputMode="decimal"
         value={text}
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => setDraft(event.target.value)}
         onBlur={(event) => commit(event.target.value)}
       />
       <input
@@ -515,7 +529,9 @@ function DimensionField({
           if (parsed) onCommit(parsed)
         }}
       />
-      <span className="text-[11px] text-zinc-500">{formatLength(meters, units)}</span>
+      <span className="text-xs text-zinc-400">
+        {formatLength(meters, units)} · {units === 'metric' ? `${MIN_DIM}–${MAX_DIM} m` : 'feet, or 18 ft 6 in'}
+      </span>
     </label>
   )
 }

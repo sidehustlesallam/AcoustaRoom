@@ -34,11 +34,31 @@ export function formatVolume(cubicMeters: number, units: UnitSystem): string {
   return `${(cubicMeters / (feet * feet * feet)).toFixed(0)} ft³`
 }
 
-/** Parse a metric or imperial field. Metric values are metres; imperial values are decimal feet. */
+/**
+ * Parse a metric or imperial field.
+ * Metric values are metres. Imperial values may be decimal feet, or feet and inches such as `18 ft 6 in`.
+ */
 export function parseLengthInput(raw: string, units: UnitSystem): number | null {
-  const value = Number(raw)
+  const text = raw.trim().toLowerCase()
+  if (!text) return null
+  if (units === 'metric') {
+    const value = Number(text.replace(/m$/, '').trim())
+    if (!Number.isFinite(value) || value <= 0) return null
+    return value
+  }
+  const feetInches = text.match(/^(\d+(?:\.\d+)?)\s*(?:ft|feet|')\s*(\d+(?:\.\d+)?)\s*(?:in|inch|inches|")?$/)
+  if (feetInches) {
+    const feet = Number(feetInches[1]) + Number(feetInches[2]) / 12
+    return feet > 0 ? feetToMeters(feet) : null
+  }
+  const inchesOnly = text.match(/^(\d+(?:\.\d+)?)\s*(?:in|inch|inches|")$/)
+  if (inchesOnly) {
+    const inches = Number(inchesOnly[1])
+    return inches > 0 ? feetToMeters(inches / 12) : null
+  }
+  const value = Number(text.replace(/(?:ft|feet|')$/, '').trim())
   if (!Number.isFinite(value) || value <= 0) return null
-  return units === 'metric' ? value : feetToMeters(value)
+  return feetToMeters(value)
 }
 
 export function lengthInputValue(meters: number, units: UnitSystem): string {

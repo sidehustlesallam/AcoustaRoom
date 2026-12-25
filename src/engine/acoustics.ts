@@ -42,11 +42,12 @@ export const AIR_ABSORPTION_M: OctaveValues = {
   4000: 0.029,
 }
 
-const MIN_DIM = 0.5
+export const MIN_DIM = 0.5
+export const MAX_DIM = 30
 
 export function clampDimension(value: number): number {
   if (!Number.isFinite(value)) return MIN_DIM
-  return Math.min(30, Math.max(MIN_DIM, value))
+  return Math.min(MAX_DIM, Math.max(MIN_DIM, value))
 }
 
 export function emptyOctaves(fill = 0): OctaveValues {
