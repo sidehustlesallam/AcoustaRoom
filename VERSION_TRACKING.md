@@ -71,7 +71,7 @@ After a revert, GitHub Pages republishes `main` automatically.
 - The shopping list starts as a compact table. Explanations are collapsed.
 - Export filenames include the project name and date.
 - Speaker warnings are limited to the most important items and link back to the plan.
-- Print output includes the project name and date, with section page breaks.
+- Print output includes the project name and date, section page breaks, and each treatment explanation even when that section is collapsed on screen.
 - The report opens with a short shopping summary of piece and kind counts.
 
 ### Simple view

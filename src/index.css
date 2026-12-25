@@ -64,4 +64,13 @@ input[type='range']::-webkit-slider-thumb {
     break-inside: avoid;
     page-break-inside: avoid;
   }
+
+  .print-sheet details::details-content {
+    content-visibility: visible !important;
+    display: block !important;
+  }
+
+  .print-sheet details > *:not(summary) {
+    display: block !important;
+  }
 }
