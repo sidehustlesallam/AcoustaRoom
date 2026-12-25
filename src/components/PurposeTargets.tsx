@@ -1,6 +1,8 @@
 import { USE_CASE_LIST, USE_CASE_PRESETS } from '../data/presets'
-import { computeAcousticReport, formatSeconds, octaveLabel } from '../engine/acoustics'
-import { useProject, useProjectStore } from '../store/projectStore'
+import { formatSeconds, octaveLabel } from '../engine/acoustics'
+import { plainBandLabel } from '../copy/plain'
+import { useAcousticReports } from '../hooks/useAcousticReports'
+import { useProjectStore } from '../store/projectStore'
 import { OCTAVE_BANDS } from '../types/room'
 
 function plainSummary(id: string): string {
@@ -39,10 +41,9 @@ export function PurposeTargets() {
   const useCase = useProjectStore((state) => state.useCase)
   const setUseCase = useProjectStore((state) => state.setUseCase)
   const setStep = useProjectStore((state) => state.setStep)
-  const project = useProject()
   const simplified = useProjectStore((state) => state.simplified)
   const preset = USE_CASE_PRESETS[useCase]
-  const report = computeAcousticReport(project, [])
+  const { before: report } = useAcousticReports()
 
   return (
     <section className="space-y-4">
@@ -86,7 +87,7 @@ export function PurposeTargets() {
             const measured = report.rt60.bands.find((entry) => entry.band === band)
             return (
               <div key={band} className="rounded-lg bg-zinc-900 px-2 py-2">
-                <div className="text-xs text-zinc-400">{octaveLabel(band)}</div>
+                <div className="text-xs text-zinc-400">{simplified ? plainBandLabel(band) : octaveLabel(band)}</div>
                 <div className="text-sm font-medium">{preset.targetRt60[band].toFixed(2)} s</div>
                 <div className="text-xs text-zinc-500">Now {measured ? formatSeconds(measured.sabine) : '—'}</div>
               </div>

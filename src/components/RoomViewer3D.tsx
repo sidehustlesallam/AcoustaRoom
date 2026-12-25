@@ -1,12 +1,13 @@
 import { Canvas, useThree } from '@react-three/fiber'
 import { DoubleSide } from 'three'
 import { OrbitControls } from '@react-three/drei'
-import { useEffect, useMemo, useState } from 'react'
-import { FeatureGate, featureFlags } from '../config/featureFlags'
+import { Component, useEffect, useRef, useState, type ReactNode } from 'react'
+import { FeatureGate } from '../config/featureFlags'
 import { plainPlacement, plainWhy, severityWords, untreatedSummary } from '../copy/plain'
-import { computeAcousticReport, computeGeometry, firstReflections, formatSeconds } from '../engine/acoustics'
-import { explainTreatments, optimizeTreatments, swapTreatment } from '../engine/optimizer'
-import { useProject, useProjectStore } from '../store/projectStore'
+import { computeGeometry, firstReflections, formatSeconds } from '../engine/acoustics'
+import { explainTreatments, swapTreatment } from '../engine/optimizer'
+import { useAcousticReports } from '../hooks/useAcousticReports'
+import { useProjectStore } from '../store/projectStore'
 import type { Anchor, Opening, ProjectState, TreatmentItem, WallId } from '../types/room'
 import { formatLength } from '../utils/units'
 
@@ -204,12 +205,11 @@ function TreatmentMesh({
   )
 }
 
-function Hotspots({ project, softened }: { project: ProjectState; softened: boolean }) {
-  const report = computeAcousticReport(project, [])
+function Hotspots({ project, softened, severity }: { project: ProjectState; softened: boolean; severity: 'optimal' | 'moderate' | 'severe' }) {
   const width = project.dimensions.width
   const length = project.dimensions.length
   const height = project.dimensions.height
-  const color = report.modes.severity === 'severe' ? '#ef4444' : report.modes.severity === 'moderate' ? '#f59e0b' : '#22c55e'
+  const color = severity === 'severe' ? '#ef4444' : severity === 'moderate' ? '#f59e0b' : '#22c55e'
   const opacity = softened ? 0.18 : 0.55
   const corners: Array<[number, number]> = [
     [0.15, 0.15],
@@ -244,13 +244,17 @@ function Hotspots({ project, softened }: { project: ProjectState; softened: bool
   )
 }
 
-function FitCamera({ span }: { span: number }) {
+function FitCamera({ span, resetKey }: { span: number; resetKey: number }) {
   const camera = useThree((state) => state.camera)
+  const size = useThree((state) => state.size)
   useEffect(() => {
-    camera.position.set(span * 1.7, span * 1.45, span * 2.15)
+    const aspect = size.width / Math.max(1, size.height)
+    const distance = aspect < 0.9 ? span * 1.35 : span * 1.15
+    camera.position.set(distance * 0.82, distance * 0.7, distance)
     camera.lookAt(0, 0.8, 0)
     camera.updateProjectionMatrix()
-  }, [camera, span])
+  }, [camera, span, resetKey, size.width, size.height])
+
   return null
 }
 
@@ -261,6 +265,9 @@ function Scene({
   softened,
   selectedId,
   onSelect,
+  severity,
+  resetKey,
+  controlsRef,
 }: {
   project: ProjectState
   treatments: TreatmentItem[]
@@ -268,6 +275,9 @@ function Scene({
   softened: boolean
   selectedId: string | null
   onSelect: (id: string) => void
+  severity: 'optimal' | 'moderate' | 'severe'
+  resetKey: number
+  controlsRef: { current: { dollyIn?: (scale: number) => void; dollyOut?: (scale: number) => void } | null }
 }) {
   const span = Math.max(project.dimensions.width, project.dimensions.length, project.dimensions.height)
   return (
@@ -282,7 +292,7 @@ function Scene({
       {project.anchors.map((anchor) => (
         <AnchorMesh key={anchor.id} anchor={anchor} project={project} />
       ))}
-      <Hotspots project={project} softened={softened} />
+      <Hotspots project={project} softened={softened} severity={severity} />
       {treatments.map((item) => (
         <TreatmentMesh
           key={item.id}
@@ -293,8 +303,8 @@ function Scene({
           onSelect={() => onSelect(item.id)}
         />
       ))}
-      <FitCamera span={span} />
-      <OrbitControls makeDefault enableDamping target={[0, 0.8, 0]} minPolarAngle={0.25} maxPolarAngle={Math.PI / 2.05} touches={{ ONE: 0, TWO: 2 }} />
+      <FitCamera span={span} resetKey={resetKey} />
+      <OrbitControls ref={controlsRef as never} makeDefault enableDamping target={[0, 0.8, 0]} minPolarAngle={0.25} maxPolarAngle={Math.PI / 2.05} touches={{ ONE: 0, TWO: 2 }} />
       <hemisphereLight args={['#fafafa', '#18181b', 0.35]} />
       <mesh visible={false} position={[0, span, 0]} />
     </>
@@ -318,8 +328,17 @@ function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value))
 }
 
+class ViewerBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children
+  }
+}
+
 export function RoomViewer3D() {
-  const project = useProject()
   const simplified = useProjectStore((state) => state.simplified)
   const comparison = useProjectStore((state) => state.comparison)
   const setComparison = useProjectStore((state) => state.setComparison)
@@ -328,22 +347,27 @@ export function RoomViewer3D() {
   const apply = useProjectStore((state) => state.applyRecommendedTreatment)
   const setTreatments = useProjectStore((state) => state.setTreatments)
   const setStep = useProjectStore((state) => state.setStep)
+  const { project, recommended, placed, before, after } = useAcousticReports()
   const [webgl] = useState(() => webglAvailable())
+  const [resetKey, setResetKey] = useState(0)
+  const controlsRef = useRef<{ dollyIn?: (scale: number) => void; dollyOut?: (scale: number) => void } | null>(null)
+  const inspectorRef = useRef<HTMLDivElement>(null)
 
-  const recommended = useMemo(
-    () =>
-      optimizeTreatments(project, {
-        catalogMode: project.catalogMode,
-        furnitureAsTreatment: featureFlags.furnitureAsTreatment,
-      }),
-    [project],
-  )
-  const placed = project.treatments
+  useEffect(() => {
+    if (selectedId) inspectorRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }, [selectedId])
+
   const showingAfter = comparison === 'after'
   const sceneTreatments = showingAfter ? (placed.length > 0 ? placed : recommended) : []
-  const report = computeAcousticReport(project, showingAfter ? sceneTreatments : [])
+  const report = showingAfter ? after : before
   const selected = sceneTreatments.find((item) => item.id === selectedId) ?? placed.find((item) => item.id === selectedId)
   const mid = report.rt60.bands.find((band) => band.band === 500)
+  const fallback = (
+    <div className="rounded-xl border border-zinc-700 p-4 text-sm text-zinc-300">
+      This browser cannot draw the 3D room. The same treatment plan and charts are still available.
+      <p className="mt-2">{simplified ? untreatedSummary(before) : `500 Hz RT60 is ${mid ? formatSeconds(mid.sabine) : '—'}.`}</p>
+    </div>
+  )
 
   function commit(next: TreatmentItem[]) {
     setTreatments(explainTreatments(project, next))
@@ -357,7 +381,7 @@ export function RoomViewer3D() {
         <p className="mt-1 text-sm text-zinc-400">
           {simplified
             ? 'Drag to look around. Red corners are where bass piles up. Amber spots are where the speakers bounce off a wall or the ceiling.'
-            : 'Orbit the room. Corner glow marks modal build-up. Amber markers are first-reflection points from the mirror-image calculation.'}
+            : 'Drag to rotate. Pinch or use the buttons to zoom. Red corners are bass build-up. Amber markers are the first speaker bounces.'}
         </p>
       </header>
 
@@ -374,52 +398,68 @@ export function RoomViewer3D() {
           onClick={() => setComparison('after')}
           className={`rounded-full px-3 py-2 text-sm ${comparison === 'after' ? 'bg-zinc-100 text-zinc-950' : 'border border-zinc-700'}`}
         >
-          {placed.length > 0 ? 'After' : 'After preview'}
+          After
         </button>
       </div>
 
-      {webgl ? (
-        <div className="h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-zinc-800">
-          <Canvas camera={{ position: [9, 8, 11], fov: 50 }}>
-            <Scene
-              project={project}
-              treatments={sceneTreatments}
-              ghost={placed.length === 0 && showingAfter}
-              softened={showingAfter}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-            />
-          </Canvas>
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(260px,0.8fr)]">
+        <div>
+          {webgl ? (
+            <ViewerBoundary fallback={fallback}>
+              <div className="relative h-[42vh] min-h-[280px] overflow-hidden rounded-xl border border-zinc-800 lg:h-[62vh]">
+                <Canvas camera={{ position: [7, 6, 8], fov: 48 }}>
+                  <Scene
+                    project={project}
+                    treatments={sceneTreatments}
+                    ghost={placed.length === 0 && showingAfter}
+                    softened={showingAfter}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                    severity={before.modes.severity}
+                    resetKey={resetKey}
+                    controlsRef={controlsRef}
+                  />
+                </Canvas>
+                <div className="absolute bottom-2 left-2 flex flex-wrap gap-2 text-xs text-zinc-200">
+                  <span className="rounded-full bg-zinc-950/80 px-2 py-1">Red: bass corners</span>
+                  <span className="rounded-full bg-zinc-950/80 px-2 py-1">Amber: first bounces</span>
+                </div>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <button type="button" className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={() => controlsRef.current?.dollyIn?.(1.2)}>
+                  Zoom in
+                </button>
+                <button type="button" className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={() => controlsRef.current?.dollyOut?.(1.2)}>
+                  Zoom out
+                </button>
+                <button type="button" className="rounded-lg border border-zinc-700 px-3 py-2 text-sm" onClick={() => setResetKey((value) => value + 1)}>
+                  Reset view
+                </button>
+              </div>
+            </ViewerBoundary>
+          ) : (
+            fallback
+          )}
         </div>
-      ) : (
-        <div className="rounded-xl border border-zinc-700 p-4 text-sm text-zinc-300">
-          This browser cannot draw the 3D room. The same treatment plan and charts are still available.
-          <p className="mt-2">{simplified ? untreatedSummary(project) : `500 Hz RT60 is ${mid ? formatSeconds(mid.sabine) : '—'}.`}</p>
-        </div>
-      )}
 
-      <p className="text-sm text-zinc-400">
-        {simplified
-          ? showingAfter
-            ? `With treatment, midrange sound hangs for ${mid ? formatSeconds(mid.sabine) : '—'}. Bass corners: ${severityWords(report.modes.severity, true)}.`
-            : untreatedSummary(project)
-          : `${showingAfter ? 'Treated' : 'Untreated'} 500 Hz RT60 is ${mid ? formatSeconds(mid.sabine) : '—'}. Mode status: ${report.modes.severity}.`}
-      </p>
-
-      <button
-        type="button"
-        onClick={() => apply()}
-        className="w-full rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950"
-      >
-        {simplified ? 'Place the recommended treatment' : 'Auto-Optimize Treatment'}
-      </button>
+        <div className="space-y-3">
+          <p className="text-sm text-zinc-400">
+            {simplified
+              ? showingAfter
+                ? `With treatment, midrange sound hangs for ${mid ? formatSeconds(mid.sabine) : '—'}. Bass shape still depends on the room size: ${severityWords(before.modes.severity, true)}.`
+                : untreatedSummary(before)
+              : `${showingAfter ? 'Treated' : 'Untreated'} 500 Hz RT60 is ${mid ? formatSeconds(mid.sabine) : '—'}. Echo can improve with treatment. Bass modes stay ${before.modes.severity} because they come from the room dimensions.`}
+          </p>
+          <button type="button" onClick={() => apply()} className="w-full rounded-xl bg-zinc-100 px-4 py-3 text-sm font-semibold text-zinc-950">
+            {simplified ? 'Place the recommended treatment' : 'Auto-Optimize Treatment'}
+          </button>
 
       {selected && (
-        <div className="space-y-2 rounded-xl border border-zinc-800 p-3">
+        <div ref={inspectorRef} className="space-y-2 rounded-xl border border-zinc-800 p-3">
           <h3 className="text-sm font-medium">{selected.name}</h3>
           <p className="text-sm text-zinc-400">{simplified ? plainPlacement(selected.placement) : selected.placement}</p>
           <p className="text-sm leading-relaxed text-zinc-200">
-            {simplified ? plainWhy(selected, computeAcousticReport(project, [])) : selected.why}
+            {simplified ? plainWhy(selected, before) : selected.why}
           </p>
           <div className="grid grid-cols-4 gap-2">
             <button type="button" className="rounded-lg border border-zinc-700 px-2 py-2 text-xs" onClick={() => commit((placed.length ? placed : recommended).map((item) => (item.id === selected.id ? nudgeTreatment(project, item, -0.1, 0) : item)))}>
@@ -471,9 +511,11 @@ export function RoomViewer3D() {
         </div>
       )}
 
-      <button type="button" onClick={() => setStep(4)} className="w-full rounded-xl border border-zinc-700 px-4 py-3 text-sm font-medium">
-        {simplified ? 'See what to buy' : 'Open the shopping list and charts'}
-      </button>
+          <button type="button" onClick={() => setStep(4)} className="w-full rounded-xl border border-zinc-700 px-4 py-3 text-sm font-medium">
+            {simplified ? 'See what to buy' : 'Open the shopping list and charts'}
+          </button>
+        </div>
+      </div>
     </section>
   )
 }

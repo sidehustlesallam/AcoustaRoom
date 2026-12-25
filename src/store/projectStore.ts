@@ -21,6 +21,8 @@ interface ProjectStore extends ProjectState {
   step: 1 | 2 | 3 | 4
   selectedId: string | null
   simplified: boolean
+  notice: string | null
+  setNotice: (notice: string | null) => void
   setSimplified: (simplified: boolean) => void
   setStep: (step: 1 | 2 | 3 | 4) => void
   setSelectedId: (id: string | null) => void
@@ -93,6 +95,8 @@ export const useProjectStore = create<ProjectStore>()(
       step: 1,
       selectedId: null,
       simplified: false,
+      notice: null,
+      setNotice: (notice) => set({ notice }),
       setStep: (step) => set({ step }),
       setSelectedId: (selectedId) => set({ selectedId }),
       setSimplified: (simplified) => set({ simplified }),
@@ -150,15 +154,26 @@ export const useProjectStore = create<ProjectStore>()(
           catalogMode: state.catalogMode,
           furnitureAsTreatment: featureFlags.furnitureAsTreatment,
         })
-        set({ treatments, comparison: 'after' })
+        set({
+          treatments,
+          comparison: 'after',
+          notice: `Placed ${treatments.length} treatment ${treatments.length === 1 ? 'item' : 'items'}. Tap one in the room to adjust it.`,
+        })
       },
-      resetProject: () => set({ ...createDefaultProject(), step: 1, selectedId: null, simplified: get().simplified }),
+      resetProject: () =>
+        set({
+          ...createDefaultProject(),
+          step: 1,
+          selectedId: null,
+          simplified: get().simplified,
+          notice: 'Room reset to the starting layout.',
+        }),
       exportJson: () => JSON.stringify(snapshot(get()), null, 2),
       importJson: (raw) => {
         try {
           const parsed: unknown = JSON.parse(raw)
           if (!isProject(parsed)) return { ok: false, error: 'That file is not an AcoustaRoom project.' }
-          set({ ...createDefaultProject(), ...parsed, version: 1, selectedId: null })
+          set({ ...createDefaultProject(), ...parsed, version: 1, selectedId: null, notice: 'Project loaded.' })
           return { ok: true }
         } catch {
           return { ok: false, error: 'The file could not be read as JSON.' }
