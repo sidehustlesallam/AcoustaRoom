@@ -38,7 +38,8 @@ After a revert, GitHub Pages republishes `main` automatically.
 - Version: 0.2.0
 - Base before this version: `84900bb`
 - Branch: `cursor/acoustaroom-review-fixes-9e79`
-- Commit: `366728406ff9f9c2d95dd718d9141655d8ad47c9`
+- Implementation commit: `366728406ff9f9c2d95dd718d9141655d8ad47c9`
+- Tracking-file update: the following commit on this branch records the hash above
 
 ## What changed in 0.2.0
 
