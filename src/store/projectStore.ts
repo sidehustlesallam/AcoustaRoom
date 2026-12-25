@@ -14,6 +14,7 @@ import type {
   WallId,
 } from '../types/room'
 import { createDefaultProject } from './defaults'
+import { parseProjectFile } from './projectFile'
 import { optimizeTreatments } from '../engine/optimizer'
 import { featureFlags } from '../config/featureFlags'
 
@@ -66,26 +67,6 @@ function snapshot(state: ProjectState): ProjectState {
     catalogMode: state.catalogMode,
     comparison: state.comparison,
   }
-}
-
-const SURFACE_IDS = new Set(['drywall_studs', 'brick_concrete', 'plaster', 'hardwood', 'carpet', 'tile'])
-
-function isProject(value: unknown): value is ProjectState {
-  if (!value || typeof value !== 'object') return false
-  const project = value as ProjectState
-  const materials = project.materials
-  const walls = ['front', 'back', 'left', 'right', 'floor', 'ceiling'] as const
-  return (
-    project.version === 1 &&
-    typeof project.dimensions?.length === 'number' &&
-    typeof project.dimensions?.width === 'number' &&
-    typeof project.dimensions?.height === 'number' &&
-    Boolean(materials) &&
-    walls.every((wall) => SURFACE_IDS.has(materials[wall])) &&
-    Array.isArray(project.openings) &&
-    Array.isArray(project.anchors) &&
-    Array.isArray(project.treatments)
-  )
 }
 
 export const useProjectStore = create<ProjectStore>()(
@@ -170,14 +151,10 @@ export const useProjectStore = create<ProjectStore>()(
         }),
       exportJson: () => JSON.stringify(snapshot(get()), null, 2),
       importJson: (raw) => {
-        try {
-          const parsed: unknown = JSON.parse(raw)
-          if (!isProject(parsed)) return { ok: false, error: 'That file is not an AcoustaRoom project.' }
-          set({ ...createDefaultProject(), ...parsed, version: 1, selectedId: null, notice: 'Project loaded.' })
-          return { ok: true }
-        } catch {
-          return { ok: false, error: 'The file could not be read as JSON.' }
-        }
+        const parsed = parseProjectFile(raw)
+        if (!parsed.ok) return parsed
+        set({ ...createDefaultProject(), ...parsed.project, version: 1, selectedId: null, notice: 'Project loaded.' })
+        return { ok: true }
       },
     }),
     {

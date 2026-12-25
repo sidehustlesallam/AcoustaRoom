@@ -125,6 +125,11 @@ export function ReportsAndBOM() {
         />
       </div>
 
+      <p className="rounded-xl border border-zinc-800 px-3 py-2 text-sm text-zinc-300">
+        Shopping list: {afterTreatments.reduce((sum, item) => sum + item.quantity, 0)} pieces across {groupedItems.length}{' '}
+        {groupedItems.length === 1 ? 'kind' : 'kinds'}. Jump to the shopping list for sizes.
+      </p>
+
       {pendingLoad && (
         <div className="no-print rounded-xl border border-zinc-700 p-3">
           <p className="text-sm">Load this file and replace the current room?</p>
@@ -169,7 +174,14 @@ export function ReportsAndBOM() {
 
       <div className="print-sheet space-y-4">
         <div className="grid grid-cols-2 gap-2">
-          <Summary label="Volume" value={formatVolume(shown.geometry.volume, project.units)} />
+          <Summary
+            label="Volume"
+            value={
+              simplified
+                ? `${formatVolume(shown.geometry.volume, project.units).replace(' m³', ' cubic metres').replace(' ft³', ' cubic feet')}`
+                : formatVolume(shown.geometry.volume, project.units)
+            }
+          />
           <Summary label="Preset" value={preset.name} />
           <Summary
             label={simplified ? 'How long midrange hangs' : '500 Hz Sabine'}
@@ -181,8 +193,14 @@ export function ReportsAndBOM() {
             valueClass={simplified ? severityClass(echoSeverity) : `capitalize ${severityClass(echoSeverity)}`}
           />
           <Summary
-            label={simplified ? 'Bass fades into room echo above' : 'Schroeder'}
-            value={shown.modes.schroederHz ? (simplified ? formatHz(shown.modes.schroederHz).replace(' Hz', '') : formatHz(shown.modes.schroederHz)) : '—'}
+            label={simplified ? 'Bass blends into room echo' : 'Schroeder'}
+            value={
+              shown.modes.schroederHz
+                ? simplified
+                  ? 'Higher notes, not the deep bass'
+                  : formatHz(shown.modes.schroederHz)
+                : '—'
+            }
           />
           <Summary
             label={simplified ? 'Bass from room size' : 'Mode status'}
@@ -202,13 +220,18 @@ export function ReportsAndBOM() {
 
         <section className="print-block rounded-xl border border-zinc-800 p-3">
           <p className={`text-sm ${severityClass(before.modes.severity)}`}>{bassSummary(before, simplified)}</p>
-          {before.modes.clusters.filter((cluster) => cluster.centerHz <= 200).slice(0, 4).map((cluster) => (
-            <p key={`${cluster.centerHz}-${cluster.frequencies.join('-')}`} className={`text-sm ${severityClass(cluster.severity)}`}>
-              {simplified
-                ? `Several bass notes bunch up near ${formatHz(cluster.centerHz).replace(' Hz', '')}.`
-                : `Cluster near ${formatHz(cluster.centerHz)} (${cluster.frequencies.length} modes, spread ${cluster.spreadHz.toFixed(1)} Hz).`}
-            </p>
-          ))}
+          {simplified
+            ? before.modes.clusters.some((cluster) => cluster.centerHz <= 200) && (
+                <p className="text-sm text-amber-300">Several bass notes bunch up together.</p>
+              )
+            : before.modes.clusters
+                .filter((cluster) => cluster.centerHz <= 200)
+                .slice(0, 4)
+                .map((cluster) => (
+                  <p key={`${cluster.centerHz}-${cluster.frequencies.join('-')}`} className={`text-sm ${severityClass(cluster.severity)}`}>
+                    Cluster near {formatHz(cluster.centerHz)} ({cluster.frequencies.length} modes, spread {cluster.spreadHz.toFixed(1)} Hz).
+                  </p>
+                ))}
         </section>
 
         <FeatureGate flag="sbirAndRayTracing">

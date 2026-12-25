@@ -222,7 +222,9 @@ export function FloorPlan2D() {
             onCommit={(meters) => {
               const clamped = clampDimension(meters)
               if (clamped !== meters) {
-                setNotice(`${key === 'length' ? 'Length' : key === 'width' ? 'Width' : 'Height'} was limited to ${MIN_DIM}–${MAX_DIM} m.`)
+                setNotice(
+                  `${key === 'length' ? 'Length' : key === 'width' ? 'Width' : 'Height'} was limited to ${formatLength(MIN_DIM, units)}–${formatLength(MAX_DIM, units)}.`,
+                )
               }
               setDimension(key, clamped)
             }}

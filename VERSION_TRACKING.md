@@ -25,11 +25,13 @@ npm install
 npm run dev
 ```
 
-To return to this version after inspecting the old commit:
+To return to this version after inspecting the old commit, before it is merged:
 
 ```bash
-git checkout 366728406ff9f9c2d95dd718d9141655d8ad47c9
+git checkout cursor/acoustaroom-review-fixes-9e79
 ```
+
+After it is merged, check out `main` instead. Record the merge commit in this file at that time, because a later revert uses that merge commit.
 
 After a revert, GitHub Pages republishes `main` automatically.
 
@@ -38,8 +40,8 @@ After a revert, GitHub Pages republishes `main` automatically.
 - Version: 0.2.0
 - Base before this version: `84900bb`
 - Branch: `cursor/acoustaroom-review-fixes-9e79`
-- Implementation commit: `366728406ff9f9c2d95dd718d9141655d8ad47c9`
-- Tracking-file update: the following commit on this branch records the hash above
+- First implementation commit: `366728406ff9f9c2d95dd718d9141655d8ad47c9`
+- This version is the tip of `cursor/acoustaroom-review-fixes-9e79`, including the follow-up commits on that branch
 
 ## What changed in 0.2.0
 
@@ -70,11 +72,13 @@ After a revert, GitHub Pages republishes `main` automatically.
 - Export filenames include the project name and date.
 - Speaker warnings are limited to the most important items and link back to the plan.
 - Print output includes the project name and date, with section page breaks.
+- The report opens with a short shopping summary of piece and kind counts.
 
 ### Simple view
 - The header button reads Simple view: On or Off.
 - Chart pitch labels use everyday names when Simple view is on.
 - Bass summary text no longer says the bass is fine when notes bunch up.
+- Simple view describes bass blend and bunched notes in words, without a bare frequency number.
 
 ### Infrastructure
 - Pull requests run lint, unit tests, the production build, and a browser smoke test.
@@ -82,7 +86,7 @@ After a revert, GitHub Pages republishes `main` automatically.
 - Acoustic reports are computed once per room change and reused.
 - Treatment IDs stay stable when the same room is optimized again.
 - Chart code loads only on the Report step.
-- Unit tests cover length parsing, plain copy, and stable treatment IDs.
+- Unit tests cover length parsing, plain copy, stable treatment IDs, and project-file import checks.
 
 ## Previous version
 

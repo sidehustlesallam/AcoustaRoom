@@ -97,7 +97,10 @@ export function ReportCharts({
               <YAxis type="number" dataKey="energy" domain={[0, 1.1]} ticks={[0.25, 0.5, 1]} stroke="#a1a1aa" tick={{ fontSize: 12 }} width={42} />
               <Tooltip
                 contentStyle={{ background: '#09090b', border: '1px solid #3f3f46' }}
-                formatter={(value, key) => [String(value), key === 'energy' ? 'Energy' : 'Frequency']}
+                formatter={(value, key) => [
+                  String(value),
+                  key === 'energy' ? (simplified ? 'Strength' : 'Energy') : simplified ? 'Bass note' : 'Frequency',
+                ]}
               />
               <Scatter data={modeData} name="Modes">
                 {modeData.map((mode) => (
